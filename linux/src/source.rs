@@ -45,6 +45,10 @@ pub struct Window {
     /// The corner radius, where the compositor's is known; otherwise the decoration's is guessed.
     #[serde(default)]
     pub radius: Option<f32>,
+    /// A body the desktop shell draws on a layer surface (a bar island, a drawer, a desktop widget), which it reports
+    /// itself: snow settles on it however small it is and however close under the display's top.
+    #[serde(default)]
+    pub shell: bool,
 }
 
 /// A panel's window, which takes in the gaps around a floating panel.

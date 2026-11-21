@@ -245,6 +245,7 @@ fn reported(node: &Node) -> Window {
         decorated: title > 0.0,
         maximized: false,
         radius: Some(0.0),
+        shell: false,
     }
 }
 

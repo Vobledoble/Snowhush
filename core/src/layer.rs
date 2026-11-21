@@ -58,6 +58,8 @@ pub struct SnowLayer {
     pub top: f32,
     pub bed_depth: f32,
     pub occluders: Vec<[f32; 4]>,
+    /// The undersides of what stands just above the window it lies on (see `WindowSurface::ceilings`).
+    pub ceilings: Vec<[f32; 5]>,
     /// How far the window it lies on reaches down from its top edge: as far as a drop can run down it.
     pub face: f32,
     /// Windows in front of any part of the window it lies on, which hide a drop running down it.
@@ -124,6 +126,7 @@ impl SnowLayer {
             top: 0.0,
             bed_depth: 0.0,
             occluders: Vec::new(),
+            ceilings: Vec::new(),
             face: 200.0,
             face_occluders: Vec::new(),
             spray: Vec::new(),
@@ -328,6 +331,38 @@ impl SnowLayer {
         self.origin.y += by;
         self.track.y += by;
         self.previous_base_y += by;
+    }
+
+    /// Holds each column under whatever stands just above, its bottom corners rounding up out of the way; what would
+    /// pile up into it is lost. Returns whether any column was cut down.
+    pub fn cap(&mut self) -> bool {
+        if self.ceilings.is_empty() {
+            return false;
+        }
+        let mut capped = false;
+        for i in 0..self.heights.len() {
+            let x = self.center_x(i);
+            let mut room = f32::INFINITY;
+            for c in &self.ceilings {
+                if x < c[0] || x >= c[2] {
+                    continue;
+                }
+                let r = c[4].min((c[2] - c[0]) / 2.0).max(0.0);
+                let inset = (x - c[0]).min(c[2] - x);
+                let lift = if inset < r {
+                    let d = r - inset;
+                    r - (r * r - d * d).max(0.0).sqrt()
+                } else {
+                    0.0
+                };
+                room = room.min(c[1] + lift - self.floor(i));
+            }
+            if self.heights[i] > room {
+                self.set(i, room.max(0.0));
+                capped = true;
+            }
+        }
+        capped
     }
 
     pub fn refresh_top(&mut self) {

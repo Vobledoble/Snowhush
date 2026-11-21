@@ -131,6 +131,7 @@ mod tests {
             cover: Vec::new(),
             corner_radius: 8.0,
             corner_exponent: 2.0,
+            ceilings: Vec::new(),
         };
         simulation.update_windows(&[shelf], 0.1, &HashSet::new(), &HashSet::new(), false);
         simulation.shelf = Some(7);

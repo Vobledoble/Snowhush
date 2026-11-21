@@ -212,6 +212,7 @@ impl State {
                 decorated: false,
                 maximized: false,
                 radius: Some(0.0),
+                shell: false,
             });
         }
         report

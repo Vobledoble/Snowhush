@@ -274,13 +274,18 @@ fn decoration(socket: &Path) -> Result<Decoration, String> {
 fn ask(socket: &Path, decoration: Decoration) -> Result<(Report, HashMap<String, [f64; 4]>), String> {
     let monitors: Vec<Monitor> = request(socket, "j/monitors")?;
     let clients: Vec<Client> = request(socket, "j/clients")?;
+    let bodies = shell_bodies();
     let mut report = Report::default();
     let mut showing = Vec::new();
     let mut specials = Vec::new();
     for monitor in monitors.iter().filter(|monitor| !monitor.disabled) {
         let (width, height) = if monitor.transform % 2 == 1 { (monitor.height, monitor.width) } else { (monitor.width, monitor.height) };
         let (w, h) = (width / monitor.scale.max(0.1), height / monitor.scale.max(0.1));
-        let [left, top, right, bottom] = monitor.reserved;
+        let [left, mut top, right, bottom] = monitor.reserved;
+        // A shell that reports its bodies wants snow on its bar too: the overlay reaches up over the bar's strip.
+        if bodies.is_some() {
+            top = 0.0;
+        }
         report.screens.push(Display {
             name: monitor.name.clone(),
             x: monitor.x,
@@ -327,6 +332,18 @@ fn ask(socket: &Path, decoration: Decoration) -> Result<(Report, HashMap<String,
     };
     shown.sort_by_key(|client| (layer(client), client.focus_history));
     report.windows = shown.into_iter().map(|client| reported(client, decoration)).collect();
+    // The shell's bar and drawers sit in front of every window, its desktop widgets behind them all.
+    if let Some(bodies) = bodies {
+        let (front, mut back): (Vec<_>, Vec<_>) = bodies.iter().map(shell_window).partition(|window| window.above);
+        // Desktop widgets never overlap, but stacked a few pixels apart, the one above has to hide the drift on the
+        // one below it, as a window in front does: listed top down, each comes before the ones under it.
+        back.sort_by(|a, b| a.y.total_cmp(&b.y));
+        for window in front.iter().chain(&back) {
+            places.insert(window.id.clone(), [window.x, window.y, window.w, window.h]);
+        }
+        report.windows.splice(0..0, front);
+        report.windows.extend(back);
+    }
     Ok((report, places))
 }
 
@@ -349,6 +366,63 @@ fn reported(client: &Client, decoration: Decoration) -> Window {
         decorated: border > 0.0,
         maximized: client.fullscreen() == 1,
         radius: Some(radius as f32),
+        shell: false,
+    }
+}
+
+/// A body the desktop shell draws, as it writes them to `$XDG_RUNTIME_DIR/snowhush-surfaces.json`: in logical
+/// pixels on the shared desktop, with its top corners' radius; `front` above the windows (a bar, a drawer), or
+/// behind them (a desktop widget).
+#[derive(Deserialize)]
+struct ShellBody {
+    id: String,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    #[serde(default)]
+    r: f64,
+    #[serde(default)]
+    front: bool,
+}
+
+/// How stale the shell's file may get: it rewrites it every couple of seconds while it runs, so an older one was
+/// left by a shell that has gone.
+const SHELL_STALE: Duration = Duration::from_secs(5);
+
+/// The bodies the desktop shell reports, if it reports any: Wayland keeps a layer surface's drawn shape from
+/// other apps, and Hyprland knows only the surfaces, which are mostly transparent.
+fn shell_bodies() -> Option<Vec<ShellBody>> {
+    let path = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("snowhush-surfaces.json");
+    let modified = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok()?;
+    if modified.elapsed().map_or(true, |age| age > SHELL_STALE) {
+        return None;
+    }
+    let file: ShellFile = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
+    Some(file.bodies)
+}
+
+/// The shell's file: the bodies, and when it wrote them, which makes every heartbeat a fresh write.
+#[derive(Deserialize)]
+struct ShellFile {
+    bodies: Vec<ShellBody>,
+}
+
+fn shell_window(body: &ShellBody) -> Window {
+    Window {
+        id: format!("shell:{}", body.id),
+        class: "shell".into(),
+        x: body.x,
+        y: body.y,
+        w: body.w,
+        h: body.h,
+        solid: true,
+        full: false,
+        above: body.front,
+        decorated: false,
+        maximized: false,
+        radius: Some(body.r.max(0.0) as f32),
+        shell: true,
     }
 }
 

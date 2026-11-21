@@ -242,6 +242,9 @@ pub struct WindowSurface {
     pub cover: Vec<Rect>,
     pub corner_radius: f32,
     pub corner_exponent: f32,
+    /// The undersides of what stands just above its top edge, left, bottom, right, top and the radius of their bottom
+    /// corners: the snow can't pile up into them, as between desktop widgets stacked a few pixels apart.
+    pub ceilings: Vec<[f32; 5]>,
 }
 
 #[derive(Clone, Copy)]
@@ -1133,6 +1136,7 @@ impl SnowSimulation {
             ledge.shape_corners(surface.corner_radius, surface.corner_exponent);
             let blockers: Vec<[f32; 4]> = surface.blockers.iter().map(|b| [b.min_x(), b.min_y(), b.max_x(), b.max_y()]).collect();
             ledge.occluders = blockers.iter().take(16).copied().collect();
+            ledge.ceilings = surface.ceilings.clone();
             ledge.face = surface.frame.height;
             ledge.face_occluders = surface.cover.iter().take(16).map(|b| [b.min_x(), b.min_y(), b.max_x(), b.max_y()]).collect();
             ledge.update_visibility(seen, &blockers);
@@ -1719,6 +1723,9 @@ impl SnowSimulation {
             let steepest = REPOSE * (1.0 + 0.8 * layer.overall().leaves);
             let repose = if layer.agitation > SHAKING { steepest * 0.35 } else { steepest };
             if layer.relax(repose, ROUNDING) {
+                self.air.heights_changed = true;
+            }
+            if layer.cap() {
                 self.air.heights_changed = true;
             }
             if layer.spill_left > 1.5 {

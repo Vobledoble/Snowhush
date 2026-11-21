@@ -126,6 +126,9 @@ pub fn surfaces(report: &Report, area: &Area, shelf: Option<&Shelf>, display: &s
     let (width, height) = (area.w as f32, area.h as f32);
     let mut blockers: Vec<Rect> = Vec::new();
     let mut surfaces = Vec::new();
+    // The desktop shell's widgets so far, listed top down, as left, bottom, right, top and corner radius: the ones
+    // just above a widget are its ceilings.
+    let mut widgets: Vec<[f32; 5]> = Vec::new();
     if let Some(shelf) = shelf {
         let frame = local_rect(&shelf.rect, area);
         surfaces.push(WindowSurface {
@@ -135,6 +138,7 @@ pub fn surfaces(report: &Report, area: &Area, shelf: Option<&Shelf>, display: &s
             cover: Vec::new(),
             corner_radius: shelf.radius,
             corner_exponent: 2.0,
+            ceilings: Vec::new(),
         });
         blockers.push(frame);
     }
@@ -154,22 +158,53 @@ pub fn surfaces(report: &Report, area: &Area, shelf: Option<&Shelf>, display: &s
         let on_screen = frame.max_x() > 0.0 && frame.min_x() < width && frame.max_y() > 0.0;
         let fills_screen = frame.width * frame.height >= width * height * 0.9;
         let here = owner(report, window).is_none_or(|owner| owner == display);
-        if here && room_above && on_screen && !fills_screen && window.solid && frame.width >= 80.0 && frame.height >= 40.0 {
+        // The shell's bodies are small (a bar island is a few dozen pixels by twenty) and close under the top.
+        let big_enough = if window.shell {
+            (window.y - area.y) as f32 >= 2.0 && frame.max_y() < height && frame.width >= 8.0 && frame.height >= 4.0
+        } else {
+            room_above && frame.width >= 80.0 && frame.height >= 40.0
+        };
+        if here && big_enough && on_screen && !fills_screen && window.solid {
             let rounded = window.decorated && !window.maximized;
             let radius = window.radius.unwrap_or(if rounded { CORNER_RADIUS } else { 0.0 }).min(frame.width / 2.0).min(frame.height / 2.0);
             let region = Rect { x: frame.x, y: frame.max_y() - radius, width: frame.width, height: 40.0 + radius };
+            let ceilings = if window.shell && !window.above { self::ceilings(&widgets, &frame) } else { Vec::new() };
             surfaces.push(WindowSurface {
                 id: window_id(&window.id),
                 frame,
-                blockers: blockers.iter().filter(|b| intersects(b, &region)).copied().collect(),
+                // (a ceiling holds the snow down under it instead of hiding it: hidden behind its square frame, the
+                // snow filling its rounded corners didn't show)
+                blockers: blockers
+                    .iter()
+                    .filter(|b| intersects(b, &region) && !ceilings.iter().any(|c| c[..4] == [b.min_x(), b.min_y(), b.max_x(), b.max_y()]))
+                    .copied()
+                    .collect(),
                 cover: blockers.iter().filter(|b| intersects(b, &frame)).copied().collect(),
                 corner_radius: radius,
                 corner_exponent: 2.0,
+                ceilings,
             });
+        }
+        if window.shell && !window.above {
+            let radius = window.radius.unwrap_or(0.0).min(frame.width / 2.0).min(frame.height / 2.0);
+            widgets.push([frame.min_x(), frame.min_y(), frame.max_x(), frame.max_y(), radius]);
         }
         blockers.push(frame);
     }
     surfaces
+}
+
+/// How far above a widget's top edge another one still keeps the snow on it down: about as high as a drift grows.
+const SHELTER: f32 = 48.0;
+
+/// The widgets standing just above this one's top edge, overlapping it along it.
+fn ceilings(widgets: &[[f32; 5]], frame: &Rect) -> Vec<[f32; 5]> {
+    let top = frame.max_y();
+    widgets
+        .iter()
+        .filter(|w| w[1] >= top - 1.0 && w[1] - top <= SHELTER && w[0] < frame.max_x() && w[2] > frame.min_x())
+        .copied()
+        .collect()
 }
 
 /// Every app window on one display, maximized and full-screen ones too, in its overlay coordinates as left, bottom,

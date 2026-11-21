@@ -21,6 +21,7 @@ fn surface(id: isize, x: f32, top: f32, width: f32) -> WindowSurface {
         cover: Vec::new(),
         corner_radius: 8.0,
         corner_exponent: 2.5,
+        ceilings: Vec::new(),
     }
 }
 
@@ -888,6 +889,7 @@ fn step_cost() {
         cover: Vec::new(),
         corner_radius: 8.0,
         corner_exponent: 2.5,
+        ceilings: Vec::new(),
     }];
     simulation.update_windows(&window, 0.2, &none, &none, false);
     for _ in 0..60 * 30 {
@@ -1463,4 +1465,21 @@ fn toggles_mixed() {
     let mut picked = Picked { mode: Mode::Snow, mixed: false, mix: [Mode::Snow, Mode::Snow] };
     picked.toggle_mixed();
     assert_eq!(picked.mix, [Mode::Autumn, Mode::Snow]);
+}
+
+#[test]
+fn a_ceiling_holds_the_drift_under_it_following_its_rounded_corners() {
+    let mut layer = SnowLayer::new(V2::new(0.0, 100.0), 50, 2.0, 30.0, true, (0.0, 0.0));
+    layer.heights = vec![20.0; 50];
+    // A widget 5 px above, from x 0 to 60, its bottom corners rounded by 10.
+    layer.ceilings = vec![[0.0, 105.0, 60.0, 300.0, 10.0]];
+    assert!(layer.cap());
+    // Under the flat of its underside, only the gap is left.
+    assert!((layer.heights[10] - 5.0).abs() < 0.01, "{}", layer.heights[10]);
+    // Under its rounded corner, more room the nearer its edge.
+    assert!(layer.heights[28] > 5.0 && layer.heights[28] < layer.heights[29], "{} {}", layer.heights[28], layer.heights[29]);
+    assert!(layer.heights[29] < 20.0);
+    // Past its edge, open to the sky.
+    assert_eq!(layer.heights[40], 20.0);
+    assert!(!layer.cap());
 }
