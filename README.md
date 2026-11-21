@@ -46,29 +46,104 @@ Any bar or shell can feed this build by writing `$XDG_RUNTIME_DIR/snowhush-surfa
 
 Write the file whole, through a temporary file and a rename, and rewrite it at least every 2 seconds.
 
-### Try it
+### Example for Quickshell
 
-This script pretends there is a floating bar 300 pixels wide and 40 pixels tall, 10 pixels in from the top left corner of the screen, and keeps telling Snowhush about it:
+A shell keeps one writer that collects every shape and writes them all to the file together. Each panel or widget only has to say where it is. These three files are a complete, working Quickshell config showing the idea: a small floating pill near the top left of the screen that collects snow.
 
-```bash
-#!/usr/bin/env bash
-file="$XDG_RUNTIME_DIR/snowhush-surfaces.json"
+`SnowSurfaces.qml` is the writer. It runs once for the whole shell:
 
-while true; do
-  printf '{"t":%s,"bodies":[{"id":"my-bar","x":10,"y":10,"w":300,"h":40,"r":12,"front":true}]}\n' \
-    "$EPOCHSECONDS" > "$file.tmp"
-  mv "$file.tmp" "$file"
-  sleep 1
-done
+```qml
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// Collects every SnowBody and writes them all to the one file Snowhush reads.
+Singleton {
+    id: root
+
+    property var bodies: []
+    function add(body) { bodies = bodies.concat([body]) }
+    function remove(body) { bodies = bodies.filter(b => b !== body) }
+
+    function collect() {
+        const out = []
+        for (const b of bodies) {
+            const win = b.win
+            if (!win || !win.visible || !win.screen || !b.target.visible) continue
+            // where the window sits on its screen, from its anchors and margins
+            const s = win.screen, a = win.anchors, m = win.margins
+            const wx = a.left ? m.left : a.right ? s.width - win.width - m.right : (s.width - win.width) / 2
+            const wy = a.top ? m.top : a.bottom ? s.height - win.height - m.bottom : (s.height - win.height) / 2
+            // the shape's box inside the window, then on the shared desktop
+            const r = win.mapFromItem(b.target, 0, 0, b.target.width, b.target.height)
+            out.push({ id: b.name, x: s.x + wx + r.x, y: s.y + wy + r.y, w: r.width, h: r.height,
+                       r: b.radius, front: b.front })
+        }
+        return out
+    }
+
+    FileView {
+        id: file
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/snowhush-surfaces.json"
+        preload: false
+    }
+
+    // 4 times a second: often enough to follow a panel opening, and well inside the 5 s Snowhush waits
+    Timer {
+        interval: 250; running: true; repeat: true
+        onTriggered: file.setText(JSON.stringify({ t: Date.now(), bodies: root.collect() }))
+    }
+}
 ```
 
-1. Start Snowhush.
-2. Run the script in a terminal.
-3. Snow starts piling up along that invisible rectangle near the top left of the screen.
-4. Change `x` or `y` in the script and run it again: the drift slides off and starts over in the new place.
-5. Stop the script. About 5 seconds later the file counts as stale and the drift falls.
+`SnowBody.qml` goes inside anything that should collect snow:
 
-A real bar or shell does the same thing, just with its own shapes. Look up where each panel or widget actually sits on screen, list them under `bodies`, and write the file again whenever one of them moves, opens or closes, and at least every 2 seconds in between.
+```qml
+import QtQuick
+import Quickshell
+
+// Put one inside anything that should collect snow: it reports its parent's box.
+Item {
+    id: body
+    property string name           // has to be unique and stay the same
+    property real radius: 0        // the parent's corner radius
+    property bool front: true      // false for desktop widgets, which sit behind windows
+    readonly property Item target: parent
+    readonly property var win: QsWindow.window
+
+    Component.onCompleted: SnowSurfaces.add(body)
+    Component.onDestruction: SnowSurfaces.remove(body)
+}
+```
+
+`shell.qml` is a bar using it:
+
+```qml
+import QtQuick
+import Quickshell
+
+ShellRoot {
+    // a floating pill bar: transparent window, one rounded box 6 px down from the top
+    PanelWindow {
+        anchors { top: true; left: true; right: true }
+        implicitHeight: 40
+        color: "transparent"
+
+        Rectangle {
+            x: 10; y: 6
+            width: 200; height: 28; radius: 14
+            color: "#1e1e2e"
+
+            SnowBody { name: "bar:pill"; radius: 14 }
+        }
+    }
+}
+```
+
+Put the three files in a folder, run `quickshell -p` on that folder, and start Snowhush. Snow piles up on the pill. Change its `x` and the drift slides off and starts over in the new place. Quit Quickshell and about 5 seconds later the drift falls.
+
+In a real shell, give every panel, drawer and widget its own `SnowBody`. For a desktop widget, set `front: false`. If a panel's drawn shape is not simply its parent's box, report the box it actually draws instead.
 
 ## Building
 
