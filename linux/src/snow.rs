@@ -51,6 +51,8 @@ pub enum Command {
     ShowInScreenshots(bool),
     /// Halloween turned on or off from the menu.
     Halloween(Choice),
+    /// Ghosts turned on or off by themselves.
+    Ghosts(bool),
     /// The screen locked or unlocked.
     Locked(bool),
     /// Blows all the snow away; when calm, for less motion, melts it where it lies instead.
@@ -97,6 +99,8 @@ pub struct App {
     today: Today,
     /// Whether the snow has Halloween's ghosts: wanted, over snow, not leaves.
     halloween: bool,
+    /// Ghosts are up by themselves: wanted, and snow falling alone.
+    ghosts: bool,
     /// How far into Halloween night it is.
     night: f32,
     tray: Option<ksni::blocking::Handle<Tray>>,
@@ -175,6 +179,7 @@ pub fn run() -> Result<(), String> {
         light: daylight(),
         today: Today::default(),
         halloween: false,
+        ghosts: false,
         night: 0.0,
         tray: None,
         started: now,
@@ -362,6 +367,10 @@ impl App {
                 self.settings.halloween = choice;
                 self.update_light();
             }
+            Command::Ghosts(on) => {
+                self.settings.ghosts = on;
+                self.update_light();
+            }
             Command::ClearSnow(calm) => {
                 let direction = self.screens.first().map_or(-1.0, |screen| screen.simulation.breeze_direction());
                 self.screens.iter_mut().for_each(|screen| screen.simulation.blow_away(direction, calm));
@@ -435,6 +444,9 @@ impl App {
                 }
                 if new.halloween != old.halloween {
                     self.command(Command::Halloween(new.halloween));
+                }
+                if new.ghosts != old.ghosts {
+                    self.command(Command::Ghosts(new.ghosts));
                 }
                 if new.picked != old.picked {
                     self.command(Command::Mode { picked: new.picked, calm: !prefs::animations_enabled() });
@@ -591,7 +603,19 @@ impl App {
                 tray.update(|tray| tray.today = today);
             }
         }
-        let halloween = self.settings.picked.modes() == [Mode::Snow] && self.settings.halloween.wanted(today);
+        let snow_alone = self.settings.picked.modes() == [Mode::Snow];
+        let halloween = snow_alone && self.settings.halloween.wanted(today);
+        // Ghosts are made of snow: they only come up while it falls by itself.
+        let ghosts = snow_alone && self.settings.ghosts;
+        if ghosts != self.ghosts {
+            self.ghosts = ghosts;
+            log!("ghosts: {ghosts}");
+            let now = Instant::now();
+            self.screens.iter_mut().for_each(|screen| {
+                screen.simulation.set_ghosts(ghosts);
+                screen.wake(now);
+            });
+        }
         if halloween != self.halloween {
             self.halloween = halloween;
             log!("halloween: {halloween}");
@@ -622,6 +646,7 @@ impl App {
             log!("display {name}: {bounds:?}, scale {}, {refresh} Hz", info.scale_factor);
             let mut simulation = new_simulation(&bounds, &self.settings, self.budget);
             simulation.set_halloween(self.halloween);
+            simulation.set_ghosts(self.ghosts);
             let mut screen = Screen::new(
                 (&self.compositor, &self.layer_shell, &self.qh),
                 output.clone(),

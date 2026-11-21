@@ -27,7 +27,7 @@ impl Pumpkins {
 impl SnowSimulation {
     /// The jack-o'-lanterns to draw on Halloween, before the snow so the drift covers their bottoms.
     pub fn pumpkins(&self) -> Vec<PumpkinSprite> {
-        if !self.haunting.on {
+        if !self.halloween {
             return Vec::new();
         }
         SPOTS

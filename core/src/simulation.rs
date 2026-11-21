@@ -463,6 +463,10 @@ pub struct SnowSimulation {
     lift_onto: Option<WindowId>,
     haunting: Haunting,
     lanterns: Pumpkins,
+    /// Halloween is on: pumpkins glow in the drift and ghosts come up out of it.
+    halloween: bool,
+    /// Ghosts come up out of the drift without the rest of Halloween.
+    ghosts: bool,
     /// Snow on windows that reach over here from a neighbouring display, which keeps it.
     borrowed: Vec<Borrowed>,
     borrowed_changed: bool,
@@ -508,6 +512,8 @@ impl SnowSimulation {
             lift_onto: None,
             haunting: Haunting::new(),
             lanterns: Pumpkins::default(),
+            halloween: false,
+            ghosts: false,
             borrowed: Vec::new(),
             borrowed_changed: false,
             caught: Vec::new(),
@@ -815,7 +821,7 @@ impl SnowSimulation {
             self.set_modes(&next);
         }
         self.spawn_flakes();
-        if self.haunting.on {
+        if self.halloween {
             self.settle_pumpkins(dt);
         }
         for (area, x, blend) in self.air.overflow.drain(..) {

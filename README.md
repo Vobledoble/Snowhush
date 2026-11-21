@@ -155,6 +155,7 @@ Upstream Snowhush only reads its settings when it starts. This build watches `~/
 - `snowOnWindows`, `settleGround` and `meltSnow` are 1 or 0 for settling on windows and the shell, piling up along the bottom of the screen, and slowly melting.
 - `showOverFullScreen` is 1 to draw above the bar and full screen apps instead of under them.
 - `behindWindows`, `showInScreenshots`, `performance` and `halloweenOn` match the tray menu's options of the same names.
+- `ghosts` is 1 to have ghosts come up out of the snow without the rest of Halloween, so no pumpkins and no darker light. It only works while snow falls by itself, and Halloween always brings the ghosts along. This one is new in this build, with a Ghosts item in the tray menu to match.
 
 Always write the whole file back, keeping the lines you did not change. To blow away everything that has settled, create `$XDG_RUNTIME_DIR/snowhush-clear`. Snowhush deletes it again.
 

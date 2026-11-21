@@ -235,11 +235,22 @@ impl Haunting {
 impl SnowSimulation {
     /// Turns Halloween's ghosts and pumpkins on or off; the first comes soon after, so it is seen before Halloween gets forgotten.
     pub fn set_halloween(&mut self, on: bool) {
+        if on != self.halloween {
+            self.lanterns.reset();
+        }
+        self.halloween = on;
+        self.set_haunted(self.halloween || self.ghosts);
+    }
+
+    /// Turns the ghosts on or off by themselves, without the pumpkins: Halloween brings them along either way.
+    pub fn set_ghosts(&mut self, on: bool) {
+        self.ghosts = on;
+        self.set_haunted(self.halloween || self.ghosts);
+    }
+
+    fn set_haunted(&mut self, on: bool) {
         if on && !self.haunting.on {
             self.haunting.next_ghost = self.air.clock + self.air.random.range(3.0, 8.0) as f64;
-        }
-        if on != self.haunting.on {
-            self.lanterns.reset();
         }
         self.haunting.on = on;
     }
@@ -956,6 +967,25 @@ mod tests {
     const AWAY: V2 = V2::new(-10_000.0, -10_000.0);
 
     /// A haunted screen with a deep, even drift and no snowfall to muddle it.
+    #[test]
+    fn ghosts_come_without_pumpkins_and_stay_after_halloween() {
+        let mut simulation = SnowSimulation::new(1200.0, 800.0, 0.0);
+        simulation.set_ghosts(true);
+        assert!(simulation.haunting.on);
+        assert!(!simulation.halloween);
+        assert!(simulation.pumpkins().is_empty());
+        simulation.set_halloween(true);
+        assert!(simulation.haunting.on && simulation.halloween);
+        // Halloween over, the ghosts asked for by themselves stay.
+        simulation.set_halloween(false);
+        assert!(simulation.haunting.on);
+        simulation.set_ghosts(false);
+        assert!(!simulation.haunting.on);
+        // Halloween alone still brings them.
+        simulation.set_halloween(true);
+        assert!(simulation.haunting.on);
+    }
+
     fn haunted() -> SnowSimulation {
         let mut simulation = SnowSimulation::new(1200.0, 800.0, 0.0);
         for i in 0..simulation.layers[0].count() {

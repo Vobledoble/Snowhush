@@ -199,6 +199,20 @@ impl ksni::Tray for Tray {
                 ..Default::default()
             }
             .into(),
+            // Halloween brings the ghosts along: on and locked while it is.
+            CheckmarkItem {
+                label: "Ghosts".into(),
+                checked: settings.ghosts || self.halloween(),
+                enabled: falling == [Mode::Snow] && !self.halloween(),
+                activate: Box::new(|tray: &mut Tray| {
+                    tray.change(|settings| {
+                        settings.ghosts = !settings.ghosts;
+                        Command::Ghosts(settings.ghosts)
+                    })
+                }),
+                ..Default::default()
+            }
+            .into(),
         ]);
         // Top to bottom, as they lie on the screen. Rain splashes on the ground whatever Ground says, so with only rain
         // falling it isn't offered.
