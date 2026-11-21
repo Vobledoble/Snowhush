@@ -145,6 +145,87 @@ Put the three files in a folder, run `quickshell -p` on that folder, and start S
 
 In a real shell, give every panel, drawer and widget its own `SnowBody`. For a desktop widget, set `front: false`. If a panel's drawn shape is not simply its parent's box, report the box it actually draws instead.
 
+### Changing the settings from the shell
+
+Upstream Snowhush only reads its settings when it starts. This build watches `~/.config/snowhush/settings` and applies every change within half a second, the same as picking it in the tray menu, so a shell can offer its own controls. Snowhush writes the file itself the first time it runs. It is one `key=value` per line:
+
+- `intensity` is how much falls, from 0 to 100. 0 stops it.
+- `fallingOpacity` is how opaque it is, from 10 to 100.
+- `mode` is what falls: 0 snow, 1 autumn leaves, 2 rain, 3 cherry blossom. `mixed`, `mix0` and `mix1` let two kinds fall together.
+- `snowOnWindows`, `settleGround` and `meltSnow` are 1 or 0 for settling on windows and the shell, piling up along the bottom of the screen, and slowly melting.
+- `showOverFullScreen` is 1 to draw above the bar and full screen apps instead of under them.
+- `behindWindows`, `showInScreenshots`, `performance` and `halloweenOn` match the tray menu's options of the same names.
+
+Always write the whole file back, keeping the lines you did not change. To blow away everything that has settled, create `$XDG_RUNTIME_DIR/snowhush-clear`. Snowhush deletes it again.
+
+This singleton does both. Put it next to the other files as `SnowhushSettings.qml`:
+
+```qml
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// Reads and changes Snowhush's settings. Snowhush applies each change within half a second.
+Singleton {
+    id: root
+
+    // every setting by name
+    property var values: ({})
+
+    function get(key) { return values[key] }
+
+    function set(key, value) {
+        const next = Object.assign({}, values)
+        next[key] = Math.round(value)
+        values = next
+        file.setText(Object.keys(next).map(k => k + "=" + next[k]).join("\n") + "\n")
+    }
+
+    // blows away everything that has settled
+    function clear() {
+        Quickshell.execDetached(["touch", Quickshell.env("XDG_RUNTIME_DIR") + "/snowhush-clear"])
+    }
+
+    function read() {
+        const out = {}
+        for (const line of file.text().split("\n")) {
+            const [key, value] = line.split("=")
+            if (key && value !== undefined) out[key.trim()] = parseInt(value)
+        }
+        values = out
+    }
+
+    FileView {
+        id: file
+        path: Quickshell.env("HOME") + "/.config/snowhush/settings"
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: root.read()
+    }
+
+    Component.onCompleted: read()
+}
+```
+
+Controls then only need a line each:
+
+```qml
+import QtQuick
+import QtQuick.Controls
+
+Column {
+    Slider {
+        from: 0; to: 100
+        value: SnowhushSettings.get("intensity") ?? 50
+        onMoved: SnowhushSettings.set("intensity", value)
+    }
+    Button { text: "Rain"; onClicked: SnowhushSettings.set("mode", 2) }
+    Button { text: "Clear"; onClicked: SnowhushSettings.clear() }
+}
+```
+
 ## Building
 
 ```sh
@@ -154,6 +235,37 @@ cargo build --release
 ```
 
 It needs Rust 1.85 or newer and the Wayland, xkbcommon and EGL development packages. The tray, the settings and everything else work as described upstream.
+
+## On NixOS
+
+To install it, add the flake as an input:
+
+```nix
+inputs.snowhush = {
+  url = "github:Vobledoble/Snowhush";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+```
+
+Then add the package to your NixOS config:
+
+```nix
+environment.systemPackages = [ inputs.snowhush.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+```
+
+Or use it from home-manager:
+
+```nix
+home.packages = [ inputs.snowhush.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+```
+
+There is also `overlays.default`, which adds `pkgs.snowhush`. Snowhush is not free software, so a config using the overlay has to allow it:
+
+```nix
+nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "snowhush";
+```
+
+The package from `packages` already comes with that permission and needs nothing extra.
 
 ## License
 
