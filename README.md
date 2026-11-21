@@ -26,7 +26,7 @@ The shell rewrites the file every couple of seconds while it runs. A file older 
 
 ## The surfaces file
 
-Any bar or shell can feed this build. The file looks like this:
+Any bar or shell can feed this build by writing `$XDG_RUNTIME_DIR/snowhush-surfaces.json`. On most systems that is `/run/user/1000/snowhush-surfaces.json`, where 1000 is your user id. The file looks like this:
 
 ```json
 {
@@ -45,6 +45,30 @@ Any bar or shell can feed this build. The file looks like this:
 - `t` is when the file was written. Snowhush goes by the file's modification time, so any value that changes on each write works.
 
 Write the file whole, through a temporary file and a rename, and rewrite it at least every 2 seconds.
+
+### Try it
+
+This script pretends there is a floating bar 300 pixels wide and 40 pixels tall, 10 pixels in from the top left corner of the screen, and keeps telling Snowhush about it:
+
+```bash
+#!/usr/bin/env bash
+file="$XDG_RUNTIME_DIR/snowhush-surfaces.json"
+
+while true; do
+  printf '{"t":%s,"bodies":[{"id":"my-bar","x":10,"y":10,"w":300,"h":40,"r":12,"front":true}]}\n' \
+    "$EPOCHSECONDS" > "$file.tmp"
+  mv "$file.tmp" "$file"
+  sleep 1
+done
+```
+
+1. Start Snowhush.
+2. Run the script in a terminal.
+3. Snow starts piling up along that invisible rectangle near the top left of the screen.
+4. Change `x` or `y` in the script and run it again: the drift slides off and starts over in the new place.
+5. Stop the script. About 5 seconds later the file counts as stale and the drift falls.
+
+A real bar or shell does the same thing, just with its own shapes. Look up where each panel or widget actually sits on screen, list them under `bodies`, and write the file again whenever one of them moves, opens or closes, and at least every 2 seconds in between.
 
 ## Building
 
