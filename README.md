@@ -1,78 +1,67 @@
-<p align="center">
-  <a href="https://snowhush.app"><img src="site/assets/icon-512.png" width="128" height="128" alt="Snowhush icon"></a>
-</p>
+<h1 align="center">Snowhush, patched for a Quickshell config</h1>
 
-<h1 align="center">Snowhush</h1>
+<p align="center">Snow on a Hyprland desktop that settles on the shell, too.</p>
 
-<p align="center">It's snowing on your desktop.</p>
+This is a patched build of [Snowhush][upstream] by Mykhailo Bezruchko, made for my own Quickshell config on Hyprland. It is not a replacement for Snowhush and it is not meant for general use. For the real thing on macOS, Windows or any Linux desktop, use the [upstream app][upstream].
 
-<p align="center">
-  <a href="https://github.com/mbezruchko/Snowhush/releases/latest/download/Snowhush.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/macos-dark.svg"><img src=".github/readme/macos-light.svg" width="20" height="16" align="absmiddle" alt=""></picture><b>Download for macOS</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://apps.microsoft.com/detail/9P00NQMGBKGP"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/windows-dark.svg"><img src=".github/readme/windows-light.svg" width="20" height="16" align="absmiddle" alt=""></picture><b>Download for Windows</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/mbezruchko/Snowhush/releases/latest/download/Snowhush-x86_64.AppImage"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/linux-dark.svg"><img src=".github/readme/linux-light.svg" width="20" height="16" align="absmiddle" alt=""></picture><b>Download for Linux</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://snowhush.app"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/link-dark.svg"><img src=".github/readme/link-light.svg" width="20" height="16" align="absmiddle" alt=""></picture>snowhush.app</a>
-  <br>
-  <sub>macOS 14 or later · Windows 10 or 11 · Linux with KDE Plasma 6, Hyprland, Sway or niri · free, source available</sub>
-</p>
+Upstream Snowhush lets snow, autumn leaves, rain or cherry blossom fall over the desktop and settle on the tops of windows. On Hyprland it can only see windows, though. A Quickshell bar, its panels and the desktop widgets are layer surfaces, which Hyprland reports as big mostly transparent boxes, so nothing ever lands on them. This fork lets the shell tell Snowhush where it actually draws, and lets the shell control Snowhush's settings.
 
-https://github.com/user-attachments/assets/291c3cd5-3563-4b86-8b66-dfd924f980fc
+Only the Linux app is changed. The macOS and Windows code is upstream's, untouched.
 
-A tiny app that lives in the menu bar on macOS and in the tray on Windows and Linux. Soft snow drifts across your screen, settles along the tops of your windows and slips off when you drag them. Sweep the drift aside with your cursor.
+## What is different
 
-## What the snow does
+**Snow settles on the shell.** The shell writes the shapes it draws to `$XDG_RUNTIME_DIR/snowhush-surfaces.json` and Snowhush treats every one of them as a window:
 
-- **Falls.** Every flake keeps its own pace and sways in a slow breeze.
-- **Settles.** It piles up and slumps to a natural slope along the bottom of the screen, on any window with room above it, and on the Dock.
-- **Moves.** Push the cursor through a drift and it parts and sprays. Drag or shake a window and its snow slides off and lands below.
-- **Drops.** Close or minimize a window and its snow drops at once, in lumps that burst into powder where they land.
-- **Melts.** With Melt Snow on, the drift thaws slowly, so it never takes over your screen.
-- **Hides.** Screenshots and screen sharing show your desktop without it, unless you turn on Show in Screenshots.
-- **Rests.** About 6% of one processor core and 65 MB of memory, and less on battery or in Low Power Mode. It pauses while your screen sleeps, locks or is covered.
+- Bar islands, open panels, drawers, the launcher, side panels and notification cards sit in front of every window.
+- Desktop widgets sit behind every window, ordered from the top down.
+- While the file is fresh, the snow reaches up over the strip Hyprland reserves for the bar, so it can land on the islands.
+- Shell shapes skip upstream's 80 by 40 pixel minimum. Anything 8 by 4 pixels or larger that sits at least 2 pixels below the top of the display collects snow.
+- A widget sitting a few pixels under another one is capped under it. The drift fills the gap and follows the rounded corners of the widget above instead of growing up behind it.
 
-## Autumn Leaves
+The shell rewrites the file every couple of seconds while it runs. A file older than 5 seconds is ignored, so without the shell Snowhush behaves exactly like upstream.
 
-Choose Mode › Autumn Leaves and leaves fall instead of snow. They turn and swing on the way down, settle in heaps you can see are made of leaves, scatter under the cursor and come off a window you shake or drag. Melt Snow and Clear Snow become Wither Leaves and Clear Leaves.
+**Settings follow the file.** Snowhush checks `~/.config/snowhush/settings` every 0.4 seconds. Whatever changed is applied right away, as if it had been picked in the tray menu, and the tray menu is updated to match. That lets a shell's settings page or bar panel control Snowhush.
 
-## Rain
+**Clearing on request.** Creating `$XDG_RUNTIME_DIR/snowhush-clear` blows away everything that has settled. Snowhush deletes the file again.
 
-Choose Mode › Rain and rain beats down instead of snow, splashing where it lands. On the tops of your windows, the Dock and the taskbar it spatters the glass with spray and sets drops running down it like beads of water on a window: they catch on specks, gather the spray they meet and lurch on, leaving a wet film and a trail of droplets. Others hang under bottom edges until they grow heavy enough to let go. Drag the cursor through them to smear them, or shake or drag a window to throw them off. Rain doesn't pile up, so Melt Snow and Clear Snow step aside, and so does Ground under Accumulate: rain always splashes along the bottom.
+## The surfaces file
 
-## Cherry Blossom
+Any bar or shell can feed this build. The file looks like this:
 
-Choose Mode › Cherry Blossom and pink petals fall instead of snow. Curved like a spoon, they glint as they tumble and glow where the light comes through them, and now and then a whole flower on its stalk spins down. They heap up and scatter just as leaves do, and with Wilt Petals on, the fallen ones brown from their edges before they go. Melt Snow and Clear Snow become Wilt Petals and Clear Petals.
+```json
+{
+  "t": 1795292289032,
+  "bodies": [
+    { "id": "bar:workspaces", "x": 5, "y": 6, "w": 119, "h": 20, "r": 10, "front": true },
+    { "id": "widget:lyrics", "x": 16, "y": 258, "w": 208, "h": 207, "r": 25, "front": false }
+  ]
+}
+```
 
-## Halloween
+- `x`, `y`, `w` and `h` are logical pixels on the shared desktop, the same coordinates `hyprctl monitors` uses.
+- `r` is the radius of the shape's corners.
+- `front` is true for things drawn above windows and false for things drawn below them.
+- `id` has to stay the same while a shape moves or resizes, so the snow on it is carried along.
+- `t` is when the file was written. Snowhush goes by the file's modification time, so any value that changes on each write works.
 
-From October 30 until dawn on November 1 the snow turns spooky: jack-o'-lanterns glow in the drift and ghosts pop up out of it with signs. Choose Mode › Halloween to have it any other day, as long as snow is falling.
-
-Everything else lives in the menu bar: an Intensity slider for how much falls, Opacity for how see-through it is, a row showing its value that folds out a slider (on Linux and in the plain Windows menu, both are submenus of steps), Accumulate, which folds out a row of icons for what the snow settles on (the ground, the Dock, windows and desktop widgets on the Mac; the ground and windows on Windows; the ground, a floating panel and windows on Linux, as a submenu), Mode (Snow, Autumn Leaves, Rain, Cherry Blossom, and Halloween on top of snow) and Clear Snow, with the rest under Settings: Melt Snow, Deep Interaction (on Windows and the Mac, the snow also settles on a selection dragged across the desktop), Behind Windows, Show over Full Screen, Show in Screenshots, Max Performance (draws every frame at the display's full rate) and Open at Login. On Windows and the Mac, Settings stays open while you switch its options. On Windows, Behind Taskbar lets the snow settle at the bottom of the screen under a see-through taskbar, such as one made clear with TranslucentTB.
+Write the file whole, through a temporary file and a rename, and rewrite it at least every 2 seconds.
 
 ## Building
 
 ```sh
-./build.sh            # build/Snowhush.app, signed ad hoc
-open build/Snowhush.app
-windows/build.sh      # dist/Snowhush-Setup.exe, cross-compiled from macOS
+cd linux
+cargo build --release
+./target/release/snowhush
 ```
 
-### Linux
-
-`linux/` is a native version for Wayland: KDE Plasma 6, Hyprland, Sway and niri. It shares the snow's physics with the Windows version and draws with OpenGL ES in a layer-shell overlay. Wayland doesn't tell apps where other windows are or where the pointer is, so each compositor is asked in its own way: on KDE, Snowhush loads a small KWin script (`linux/src/snowhush.js`) while it runs, which reports both; Hyprland answers over its IPC socket, which tells both too; Sway and niri answer over theirs, though they don't tell where the pointer is, and niri only where floating windows are, so on niri only those collect snow.
-
-Each release carries an AppImage that runs on any distribution, a `.deb` and an `.rpm`. On Arch, `makepkg -si` in `linux/packaging/aur` installs the release's build as a package. To build it yourself:
-
-```sh
-cd linux && cargo build --release   # linux/target/release/snowhush
-cd linux/packaging && makepkg -si   # Arch: builds and installs it with its icon and menu entry
-```
-
-`linux/bench/run.sh sway|niri|kwin` tries it in a compositor inside a container, without a display.
-
-Everything lives in the tray, as on Windows. Settings go to `~/.config/snowhush/settings`, Open at Login to `~/.config/autostart/snowhush.desktop`, the log to `~/.local/state/snowhush/snowhush.log`.
+It needs Rust 1.85 or newer and the Wayland, xkbcommon and EGL development packages. The tray, the settings and everything else work as described upstream.
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE): use, share and change Snowhush freely, keeping its copyright notice with it. Selling it, or anything built on its code, isn't allowed. Versions up to 0.6.1 were released under the MIT License.
+Snowhush is released under the [PolyForm Noncommercial License 1.0.0][license], and this fork keeps that license and its copyright notice untouched in [LICENSE][license]. You may use, share and change it for any noncommercial purpose, but not sell it or anything built on it.
+
+All credit for Snowhush itself goes to its author. If you like it, consider [sponsoring him][sponsor].
+
+[upstream]: https://github.com/mbezruchko/Snowhush
+[license]: LICENSE
+[sponsor]: https://github.com/sponsors/mbezruchko
