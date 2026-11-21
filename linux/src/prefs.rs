@@ -170,6 +170,11 @@ pub fn config_home() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
 }
 
+/// The settings file, which another app (the desktop shell's settings page) may write too: the snow loop follows it.
+pub fn settings_path() -> Option<PathBuf> {
+    config_dir().map(|folder| folder.join("settings"))
+}
+
 fn config_dir() -> Option<PathBuf> {
     config_home().map(|folder| folder.join("snowhush"))
 }

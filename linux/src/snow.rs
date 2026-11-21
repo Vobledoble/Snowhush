@@ -28,7 +28,7 @@ use crate::chores;
 use crate::kwin;
 use crate::light::{self, Shade, daylight};
 use crate::log;
-use crate::prefs::Settings;
+use crate::prefs::{self, Settings};
 use crate::render::{Ambient, Gpu};
 use crate::screen::{self, PowerBudget, Screen};
 use crate::source::{Demand, Report, Shared, Source};
@@ -66,6 +66,8 @@ pub enum Command {
     Backdrops(Vec<Shade>),
     /// The desktop turned light or dark.
     Light(bool),
+    /// The settings file changed under the app, as another app wrote it.
+    Reload(Settings),
     Quit,
 }
 
@@ -193,6 +195,7 @@ pub fn run() -> Result<(), String> {
 
         use ksni::blocking::TrayMethods;
         app.tray = Tray::new(settings, commands.clone()).assume_sni_available(true).spawn().inspect_err(|error| log!("tray: {error}")).ok();
+        watch_settings(commands.clone());
         watch_lock(&bus, commands);
 
         loop {
@@ -218,6 +221,37 @@ pub fn run() -> Result<(), String> {
         screen.release(&app.gpu);
     }
     result
+}
+
+/// How often the settings file is looked at for another app's changes.
+const SETTINGS_POLL: Duration = Duration::from_millis(400);
+
+/// Follows the settings file as another app writes it, such as the desktop shell's settings page: each change is
+/// applied as if picked in the menu. The tray's own changes come round too, and change nothing. That app clears the
+/// snow by making `$XDG_RUNTIME_DIR/snowhush-clear`, which is taken away again.
+fn watch_settings(commands: calloop::channel::Sender<Command>) {
+    let Some(path) = prefs::settings_path() else { return };
+    let clear = std::env::var_os("XDG_RUNTIME_DIR").map(|folder| std::path::PathBuf::from(folder).join("snowhush-clear"));
+    let modified = move || std::fs::metadata(&path).and_then(|meta| meta.modified()).ok();
+    let _ = std::thread::Builder::new().name("settings".into()).spawn(move || {
+        let mut last = modified();
+        loop {
+            std::thread::sleep(SETTINGS_POLL);
+            let now = modified();
+            if now.is_some() && now != last {
+                last = now;
+                if commands.send(Command::Reload(Settings::load())).is_err() {
+                    return;
+                }
+            }
+            if let Some(clear) = &clear
+                && std::fs::remove_file(clear).is_ok()
+                && commands.send(Command::ClearSnow(!prefs::animations_enabled())).is_err()
+            {
+                return;
+            }
+        }
+    });
 }
 
 /// Pauses the snow while the screen is locked.
@@ -365,6 +399,48 @@ impl App {
             Command::Light(light) => {
                 if let Some(tray) = &self.tray {
                     tray.update(|tray| tray.light = light);
+                }
+            }
+            Command::Reload(new) => {
+                let old = self.settings;
+                if new.intensity != old.intensity {
+                    self.command(Command::Intensity(new.intensity as f32 / 100.0));
+                }
+                if new.opacity != old.opacity {
+                    self.command(Command::FallingOpacity(new.opacity as f32 / 100.0));
+                }
+                if new.ground != old.ground {
+                    self.command(Command::Ground(new.ground));
+                }
+                if new.panel != old.panel {
+                    self.command(Command::Panel(new.panel));
+                }
+                if new.melt != old.melt {
+                    self.command(Command::Melt(new.melt));
+                }
+                if new.snow_on_windows != old.snow_on_windows {
+                    self.command(Command::SnowOnWindows(new.snow_on_windows));
+                }
+                if new.behind_windows != old.behind_windows {
+                    self.command(Command::BehindWindows(new.behind_windows));
+                }
+                if new.over_full_screen != old.over_full_screen {
+                    self.command(Command::OverFullScreen(new.over_full_screen));
+                }
+                if new.show_in_screenshots != old.show_in_screenshots {
+                    self.command(Command::ShowInScreenshots(new.show_in_screenshots));
+                }
+                if new.max_performance != old.max_performance {
+                    self.command(Command::Performance(new.max_performance));
+                }
+                if new.halloween != old.halloween {
+                    self.command(Command::Halloween(new.halloween));
+                }
+                if new.picked != old.picked {
+                    self.command(Command::Mode { picked: new.picked, calm: !prefs::animations_enabled() });
+                }
+                if let Some(tray) = &self.tray {
+                    tray.update(|tray| tray.set_settings(new));
                 }
             }
         }

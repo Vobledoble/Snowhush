@@ -57,6 +57,11 @@ impl Tray {
         Tray { settings, commands, glyphs, today: Today::default(), light: false }
     }
 
+    /// The settings as another app changed them in the file, for the menu to show.
+    pub fn set_settings(&mut self, settings: Settings) {
+        self.settings = settings;
+    }
+
     fn halloween(&self) -> bool {
         self.settings.picked.modes() == [Mode::Snow] && self.settings.halloween.wanted(self.today)
     }
