@@ -154,7 +154,8 @@ Upstream Snowhush only reads its settings when it starts. This build watches `~/
 - `mode` is what falls: 0 snow, 1 autumn leaves, 2 rain, 3 cherry blossom. `mixed`, `mix0` and `mix1` let two kinds fall together.
 - `snowOnWindows`, `settleGround` and `meltSnow` are 1 or 0 for settling on windows and the shell, piling up along the bottom of the screen, and slowly melting.
 - `showOverFullScreen` is 1 to draw above the bar and full screen apps instead of under them.
-- `behindWindows`, `showInScreenshots`, `performance` and `halloweenOn` match the tray menu's options of the same names.
+- `behindWindows`, `showInScreenshots`, `performance`, `halloweenOn` and `newYearOn` match the tray menu's options of the same names. Halloween and the New Year turn each other off in the menu. If the file turns both on, Snowhush picks one.
+- `settleWallpaper` is 1 to let snow lie in the wallpaper's picture, on its slopes, ridges and branches. `wallpaperDepth` is 1 for Deep Interaction, where far flakes pass behind nearer things in the wallpaper. These are Accumulate › Wallpaper and Deep Interaction in the tray menu.
 - `ghosts` is 1 to have ghosts come up out of the snow without the rest of Halloween, so no pumpkins and no darker light. It only works while snow falls by itself, and Halloween always brings the ghosts along. This one is new in this build, with a Ghosts item in the tray menu to match.
 
 Always write the whole file back, keeping the lines you did not change. To blow away everything that has settled, create `$XDG_RUNTIME_DIR/snowhush-clear`. Snowhush deletes it again.
@@ -235,7 +236,19 @@ cargo build --release
 ./target/release/snowhush
 ```
 
-It needs Rust 1.85 or newer and the Wayland, xkbcommon and EGL development packages. The tray, the settings and everything else work as described upstream.
+It needs Rust 1.85 or newer, `curl` and the Wayland, xkbcommon and EGL development packages. The first build downloads the wallpaper depth network's weights from Hugging Face. To build offline, point `SNOWHUSH_DEPTH_WEIGHTS` at a copy of `depth_anything_v2_vits.pth`. The Nix package fetches the file itself. The tray, the settings and everything else work as described upstream.
+
+## Following upstream
+
+This fork merges upstream's releases rather than rebasing onto them, so its history is never rewritten:
+
+```sh
+git remote add upstream https://github.com/mbezruchko/Snowhush.git   # once
+git fetch upstream
+git merge upstream/main
+```
+
+Conflicts usually come up in `linux/src/snow.rs`, `linux/src/prefs.rs` and `linux/src/tray.rs`, where the fork adds its settings reload and the Ghosts option, and in this README, where the fork's version wins. When upstream adds a setting, add it to `Command::Reload` in `linux/src/snow.rs` too, so the settings file follows it live.
 
 ## On NixOS
 
