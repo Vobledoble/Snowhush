@@ -1,6 +1,7 @@
 {
   lib,
   rustPlatform,
+  fetchurl,
   pkg-config,
   patchelf,
   wayland,
@@ -8,6 +9,16 @@
   libglvnd,
   rev ? "dirty",
 }:
+
+let
+  # The wallpaper's depth network, Depth Anything V2 Small (Apache-2.0), at
+  # the revision depth/build.rs checks for. Its build script would download
+  # it, which the sandbox doesn't allow.
+  depthWeights = fetchurl {
+    url = "https://huggingface.co/depth-anything/Depth-Anything-V2-Small/resolve/03876f8651c73a60fe4c2c48294e09fcb6838fcf/depth_anything_v2_vits.pth";
+    hash = "sha256-cV+t4Tvo8in4pwzAIGb2VvJCOlnv/QV5GXu/V4YOE3g=";
+  };
+in
 
 rustPlatform.buildRustPackage {
   pname = "snowhush";
@@ -19,6 +30,8 @@ rustPlatform.buildRustPackage {
   cargoRoot = "linux";
   buildAndTestSubdir = "linux";
   cargoLock.lockFile = ./linux/Cargo.lock;
+
+  env.SNOWHUSH_DEPTH_WEIGHTS = depthWeights;
 
   nativeBuildInputs = [
     pkg-config
